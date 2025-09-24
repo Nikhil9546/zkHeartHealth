@@ -55,14 +55,24 @@ function menu() {
   ]).resize();
 }
 
-function prettyCard({ claim, modelCommitment }) {
+// ---------- HTML escape (prevents Telegram parse errors) ----------
+function escapeHtml(s = "") {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+// ---------- UI helpers ----------
+function prettyCard({ name, claim, modelCommitment }) {
   const verdict = Number(claim) === 1
     ? "✅ <b>High Risk</b> (S ≥ 1000)"
-    : "🟢 <b>Low Risk</b> (S &lt; 1000)"; // <-- escape the '<'
-
+    : "🟢 <b>Low Risk</b> (S &lt; 1000)";
+  const who = name ? `<b>Name:</b> ${escapeHtml(name)}` : "";
   return (
     `━━━━━━━━━━━━━━━━\n` +
     `${verdict}\n` +
+    (who ? `${who}\n` : "") +
     `<b>Model commitment</b>: <code>${modelCommitment}</code>\n` +
     `No raw medical values were disclosed in verification.\n` +
     `━━━━━━━━━━━━━━━━`
@@ -86,9 +96,10 @@ async function proveFromFeatures(features) {
   return { proof, publicSignals, tmpDir };
 }
 
-// ---------- Simple per-chat session FSM (no PII, asks Age only) ----------
+// ---------- Simple per-chat session FSM (asks Name, then inputs) ----------
 const Steps = {
   IDLE: "idle",
+  NAME: "name",
   AGE: "age",
   TREST: "trestbps",
   CHOL: "chol",
@@ -96,10 +107,10 @@ const Steps = {
   OLD: "oldpeak",
   CP: "cp",
 };
-const session = new Map(); // chatId -> { step, age, trestbps, chol, thalach, oldpeak, cp }
+const session = new Map(); // chatId -> { step, name, age, trestbps, chol, thalach, oldpeak, cp }
 
 function startFlow(chatId) {
-  session.set(chatId, { step: Steps.AGE });
+  session.set(chatId, { step: Steps.NAME });
 }
 function cancelFlow(chatId) {
   session.delete(chatId);
@@ -111,12 +122,13 @@ async function promptNext(ctx) {
   const st = getFlow(ctx.chat.id);
   if (!st) return;
   switch (st.step) {
-    case Steps.AGE:   return ctx.reply(msgs.prompts.age, { parse_mode: "HTML" });
-    case Steps.TREST: return ctx.reply(msgs.prompts.trestbps, { parse_mode: "HTML" });
-    case Steps.CHOL:  return ctx.reply(msgs.prompts.chol, { parse_mode: "HTML" });
+    case Steps.NAME:  return ctx.reply(msgs.prompts.name,    { parse_mode: "HTML" });
+    case Steps.AGE:   return ctx.reply(msgs.prompts.age,     { parse_mode: "HTML" });
+    case Steps.TREST: return ctx.reply(msgs.prompts.trestbps,{ parse_mode: "HTML" });
+    case Steps.CHOL:  return ctx.reply(msgs.prompts.chol,    { parse_mode: "HTML" });
     case Steps.THAL:  return ctx.reply(msgs.prompts.thalach, { parse_mode: "HTML" });
     case Steps.OLD:   return ctx.reply(msgs.prompts.oldpeak, { parse_mode: "HTML" });
-    case Steps.CP:    return ctx.reply(msgs.prompts.cp, { parse_mode: "HTML" });
+    case Steps.CP:    return ctx.reply(msgs.prompts.cp,      { parse_mode: "HTML" });
   }
 }
 
@@ -153,6 +165,12 @@ bot.on("text", async (ctx) => {
 
   try {
     switch (st.step) {
+      case Steps.NAME: {
+        if (!txt) return ctx.reply("Please enter a non-empty name.", { parse_mode: "HTML" });
+        st.name = txt;
+        st.step = Steps.AGE;
+        return promptNext(ctx);
+      }
       case Steps.AGE: {
         const n = toInt(txt);
         if (!isIntInRange(n) || n > 120) return ctx.reply("Enter an integer 0–120.", { parse_mode: "HTML" });
@@ -217,7 +235,10 @@ bot.on("text", async (ctx) => {
 
         const claim = publicSignals[0];
         const modelCommitment = publicSignals[1];
-        await ctx.reply(prettyCard({ claim, modelCommitment }), { parse_mode: "HTML", ...menu() });
+        await ctx.reply(
+          prettyCard({ name: st.name, claim, modelCommitment }),
+          { parse_mode: "HTML", ...menu() }
+        );
 
         cancelFlow(ctx.chat.id);
         return;
@@ -252,7 +273,8 @@ bot.on("document", async (ctx) => {
 
     const claim = publicSignals[0];
     const modelCommitment = publicSignals[1];
-    return ctx.reply(prettyCard({ claim, modelCommitment }), { parse_mode: "HTML", ...menu() });
+    // No name in uploaded proof bundle; card is shown without name here.
+    return ctx.reply(prettyCard({ name: "", claim, modelCommitment }), { parse_mode: "HTML", ...menu() });
   } catch (e) {
     console.error(e);
     return ctx.reply("⚠️ Could not process file.", { ...menu() });

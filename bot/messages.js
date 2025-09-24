@@ -5,8 +5,8 @@ export default {
 
 This bot verifies a <i>zero-knowledge (ZK)</i> proof that a private risk score crosses a threshold, without seeing the raw values.
 
-<b>How it works (in third person):</b>
-• The user enters medical parameters privately in the chat.
+<b>How it works:</b>
+• The user enters a name (for display only) and medical parameters.
 • The bot computes a risk score <code>S</code> inside a ZK circuit and creates a proof.
 • The verifier only learns the result and a model hash — never the raw inputs.
 
@@ -17,8 +17,6 @@ Let
 
 • <b>High Risk</b> if <code>S ≥ 1000</code>  
 • <b>Low Risk</b>  if <code>S &lt; 1000</code>
-
-<i>Demo only — synthetic/anonymized values recommended.</i>`,
 
   help:
 `🛠 <b>What this bot does</b>
@@ -36,6 +34,9 @@ Upload a <code>proof.json</code> or enable proving in .env for the demo.`,
 
   // Prompts with short explanations & typical ranges
   prompts: {
+    name:
+`📝 <b>Name</b> (display only; not part of the proof)
+Enter, e.g.: <code>Alice Doe</code>`,
     age:
 `📊 <b>Age</b> (years, integer)
 Typical range: 0–120
