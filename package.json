@@ -1,0 +1,12 @@
+{
+  "scripts": {
+    "ptau": "mkdir -p artifacts && npx snarkjs powersoftau new bn128 12 artifacts/pot12_0000.ptau && printf \"demo\\n\" | npx snarkjs powersoftau contribute artifacts/pot12_0000.ptau artifacts/pot12_0001.ptau && npx snarkjs powersoftau prepare phase2 artifacts/pot12_0001.ptau artifacts/pot12_final.ptau",
+    "compile": "circom circuits/heart_threshold.circom --r1cs --wasm --sym -o artifacts -l lib/circomlib/circuits",
+    "setup": "npx snarkjs groth16 setup artifacts/heart_threshold.r1cs artifacts/pot12_final.ptau artifacts/heart_threshold_0001.zkey",
+    "export:vk": "npx snarkjs zkey export verificationkey artifacts/heart_threshold_0001.zkey artifacts/verification_key.json",
+    "export:sol": "mkdir -p artifacts/solidity && npx snarkjs zkey export solidityverifier artifacts/heart_threshold_0001.zkey artifacts/solidity/Verifier.sol",
+    "all": "npm run ptau && npm run compile && npm run setup && npm run export:vk && npm run export:sol",
+    "clean": "rm -rf artifacts && mkdir artifacts"
+  }
+}
+
